@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import {
   Sparkles, MessageSquare, Image, Box, Code2,
   Settings, Plus, Menu, X, ArrowUp, Paperclip,
-  PanelLeftClose, Command, Crown
+  PanelLeftClose, Crown
 } from "lucide-react";
 
 const modes = [
@@ -18,11 +18,61 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [sidebar, setSidebar] = useState(true);
+  const [loading, setLoading] = useState(false);
 
-  const sendMessage = () => {
-    if (!message.trim()) return;
-    setMessages([...messages, { role: "user", text: message.trim() }]);
+  const sendMessage = async () => {
+    const text = message.trim();
+
+    if (!text || loading) return;
+
+    const userMessage = { role: "user", text };
+
+    const updatedMessages = [...messages, userMessage];
+
+    setMessages(updatedMessages);
     setMessage("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messages: updatedMessages.map((msg) => ({
+            role: msg.role,
+            content: msg.text,
+          })),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "AI request failed.");
+      }
+
+      if (!data.reply) {
+        throw new Error("AI returned an empty response.");
+      }
+
+      setMessages((previous) => [
+        ...previous,
+        { role: "assistant", text: data.reply },
+      ]);
+
+    } catch (error) {
+      setMessages((previous) => [
+        ...previous,
+        {
+          role: "assistant",
+          text: `Sorry, something went wrong: ${error.message}`,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const titles = {
@@ -115,13 +165,16 @@ export default function App() {
         .message.user { margin-left:auto; flex-direction:row-reverse; }
         .message-bubble { background:#171920; border:1px solid #292C35;
           padding:14px 17px; border-radius:16px;
-          font-size:14px; line-height:1.7; white-space:pre-wrap; }
+          font-size:14px; line-height:1.7; white-space:pre-wrap;
+          overflow-wrap:anywhere; }
         .user .message-bubble { background:#211D15;
           border-color:#453924; }
         .message-avatar { width:30px; height:30px; flex-shrink:0;
           border-radius:10px; display:grid; place-items:center;
           background:#211D15; color:#D4B77D; }
         .user .message-avatar { background:#252832; color:#EEE; }
+        .typing { color:#C8A96B; font-size:13px;
+          padding:12px 4px; }
         .composer-area { position:fixed; bottom:0; left:250px;
           right:0; padding:25px 25px 17px;
           background:linear-gradient(transparent,#08090D 24%); }
@@ -141,6 +194,7 @@ export default function App() {
           color:#090A0D; display:grid; place-items:center;
           cursor:pointer; }
         .send-btn:hover { background:#E0C58E; }
+        .send-btn:disabled { opacity:.45; cursor:not-allowed; }
         .disclaimer { text-align:center; color:#656873;
           font-size:10px; margin-top:12px; }
         .mobile-menu { display:none; }
@@ -166,25 +220,33 @@ export default function App() {
 
         <button className="new-chat" onClick={() => {
           setMessages([]);
+          setMessage("");
           setActive("AI Chat");
         }}>
           <Plus size={17}/> New conversation
         </button>
 
         <div className="section-label">WORKSPACE</div>
+
         {modes.map(({name, icon: Icon}) => (
           <button key={name}
             className={`nav-item ${active === name ? "active" : ""}`}
-            onClick={() => { setActive(name); setMessages([]); }}>
+            onClick={() => {
+              setActive(name);
+              setMessages([]);
+            }}>
             <Icon size={17}/> {name}
           </button>
         ))}
 
         <div className="sidebar-bottom">
-          <button className="nav-item"><Settings size={17}/> Settings</button>
+          <button className="nav-item">
+            <Settings size={17}/> Settings
+          </button>
           <div className="profile">
             <div className="avatar">N</div>
-            <div><strong>NEXORA USER</strong>
+            <div>
+              <strong>NEXORA USER</strong>
               <div style={{color:"#777B85",marginTop:4}}>Free workspace</div>
             </div>
             <Crown size={16} className="gold"/>
@@ -216,8 +278,10 @@ export default function App() {
             <div className="welcome">
               <div className="sparkle"><Sparkles size={27}/></div>
               <h1>{titles[active]}</h1>
-              <p>Your ideas deserve more than ordinary tools.<br/>
-                Welcome to your creative workspace.</p>
+              <p>
+                Your ideas deserve more than ordinary tools.<br/>
+                Welcome to your creative workspace.
+              </p>
               <div className="suggestions">
                 <button className="suggestion"
                   onClick={() => setMessage("Help me plan a new business idea.")}>
@@ -251,6 +315,15 @@ export default function App() {
                   <div className="message-bubble">{msg.text}</div>
                 </div>
               ))}
+
+              {loading && (
+                <div className="message assistant">
+                  <div className="message-avatar">
+                    <Sparkles size={16}/>
+                  </div>
+                  <div className="typing">NEXORA is thinking...</div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -273,7 +346,11 @@ export default function App() {
               <button className="icon-btn" title="Attach file">
                 <Paperclip size={18}/>
               </button>
-              <button className="send-btn" onClick={sendMessage}>
+              <button
+                className="send-btn"
+                onClick={sendMessage}
+                disabled={loading || !message.trim()}
+                title="Send message">
                 <ArrowUp size={19}/>
               </button>
             </div>
