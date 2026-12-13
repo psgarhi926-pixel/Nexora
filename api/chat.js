@@ -1,5 +1,5 @@
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -22,18 +22,11 @@ module.exports = async function handler(req, res) {
     }
 
     const safeMessages = messages
-      .filter(
-        (m) =>
-          ["user", "assistant"].includes(m.role) &&
-          typeof m.content === "string"
+      .filter(m =>
+        ["user", "assistant"].includes(m.role) &&
+        typeof m.content === "string"
       )
       .slice(-20);
-
-    if (safeMessages.length === 0) {
-      return res.status(400).json({
-        error: "No valid messages found."
-      });
-    }
 
     const response = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -48,8 +41,7 @@ module.exports = async function handler(req, res) {
           messages: [
             {
               role: "system",
-              content:
-                "You are NEXORA AI, a helpful, friendly and intelligent assistant. Give clear and useful answers."
+              content: "You are NEXORA AI, a helpful and intelligent assistant."
             },
             ...safeMessages
           ],
@@ -72,8 +64,9 @@ module.exports = async function handler(req, res) {
     });
 
   } catch (error) {
+    console.error("NEXORA API ERROR:", error);
     return res.status(500).json({
-      error: "Something went wrong. Please try again."
+      error: error.message || "Something went wrong."
     });
   }
-};
+}
