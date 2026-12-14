@@ -119,12 +119,42 @@ export default function App() {
   const [videoRatio, setVideoRatio] = useState("9:16");
   const [videoDuration, setVideoDuration] = useState("5 seconds");
   const [imagePrompt, setImagePrompt] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [imageBusy, setImageBusy] = useState(false);
   const [videoPrompt, setVideoPrompt] = useState("");
   const [showProfile, setShowProfile] = useState(false);
   const fileRef = useRef(null);
   const bottomRef = useRef(null);
   const activeChat = chats.find(c => c.id === activeId) || chats[0];
   const messages = activeChat?.messages || [];
+
+  async function generateImage() {
+    if (!imagePrompt.trim()) {
+      setNotice("Please describe the image you want to create.");
+      return;
+    }
+    setImageBusy(true);
+    setGeneratedImage("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: `${imagePrompt.trim()}. Visual style: ${imageStyle}.`
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.image) {
+        throw new Error(data.error || data.details || "Image generation failed.");
+      }
+      setGeneratedImage(data.image);
+    } catch (error) {
+      setNotice(error.message || "Could not generate image. Please try again.");
+    } finally {
+      setImageBusy(false);
+    }
+  }
 
   useEffect(() => {
     try { localStorage.setItem(STORE, JSON.stringify(chats)); } catch {
@@ -293,13 +323,14 @@ export default function App() {
                 <div className="nx-choice-grid">{["Cinematic","Photoreal","3D render","Anime","Minimal"].map(s => <button className={imageStyle === s ? "chosen" : ""} onClick={() => setImageStyle(s)} key={s}>{s}</button>)}</div>
                 <label className="nx-field-label">Aspect ratio</label>
                 <div className="nx-ratio-row">{["1:1","16:9","9:16","4:3"].map(r => <button className={imageRatio === r ? "chosen" : ""} onClick={() => setImageRatio(r)} key={r}><span className={`nx-ratio-shape r${r.replace(":","")}`}/>{r}</button>)}</div>
-                <button className="nx-primary nx-generate" onClick={() => setNotice("Image generation is not connected yet. Connect an image-generation API to enable this action.")}><Sparkles size={17}/> Generate image <span>✦</span></button>
+                <button className="nx-primary nx-generate" onClick={generateImage} disabled={imageBusy}><Sparkles size={17}/> {imageBusy ? "Generating..." : "Generate image"} <span>✦</span></button>
                 <div className="nx-secure-note"><ShieldCheck size={14}/> Your prompts stay in this workspace.</div>
               </div>
               <div className="nx-preview-panel">
                 <div className="nx-preview-top"><span>CANVAS PREVIEW</span><span><MoreHorizontal size={18}/></span></div>
-                <div className="nx-image-canvas"><div className="nx-canvas-glow"/><div className="nx-canvas-art"><div className="nx-art-ring"/><div className="nx-art-sphere"/><div className="nx-art-line"/></div><div className="nx-canvas-copy"><Sparkles size={18}/><b>Your next visual masterpiece</b><span>Your generated image will appear here.</span></div></div>
-                <div className="nx-preview-bottom"><span><span className="nx-live-dot"/> READY TO CREATE</span><span>{imageRatio} · {imageStyle}</span></div>
+                <div className="nx-image-canvas">{generatedImage ? <img src={generatedImage} alt="Generated artwork" style={{width:"100%",height:"100%",minHeight:360,objectFit:"contain",display:"block"}}/> : <><div className="nx-canvas-glow"/><div className="nx-canvas-art"><div className="nx-art-ring"/><div className="nx-art-sphere"/><div className="nx-art-line"/></div><div className="nx-canvas-copy"><Sparkles size={18}/><b>{imageBusy ? "Creating your image..." : "Your next visual masterpiece"}</b><span>{imageBusy ? "This may take a little while." : "Your generated image will appear here."}</span></div></>}</div>
+                <div className="nx-preview-bottom"><span><span className="nx-live-dot"/> {imageBusy ? "GENERATING" : generatedImage ? "IMAGE READY" : "READY TO CREATE"}</span><span>{imageRatio} · {imageStyle}</span></div>
+                {generatedImage && <a href={generatedImage} download="nexora-generated-image.png" className="nx-primary" style={{marginTop:12,textDecoration:"none",display:"flex",justifyContent:"center",alignItems:"center",gap:8,padding:12}}><Download size={16}/> Download image</a>}
               </div>
             </div>
             <div className="nx-history-strip"><div><Clock3 size={16}/> <b>Recent creations</b><span>Your visual history will appear here.</span></div><button onClick={() => setNotice("No generated images yet.")}>View all <ArrowRight size={14}/></button></div>
